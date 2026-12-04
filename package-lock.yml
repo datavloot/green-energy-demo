@@ -1,0 +1,10 @@
+packages:
+  - name: optimist
+    tarball: https://codeload.github.com/datavloot/dbt-datavloot-optimist/tar.gz/refs/tags/0.1.1
+  - name: elementary
+    package: elementary-data/elementary
+    version: 0.25.1
+  - name: dbt_utils
+    package: dbt-labs/dbt_utils
+    version: 1.4.2
+sha1_hash: 7854d9b8ddf13e65ecc92535cd971f0e56d1c90e
