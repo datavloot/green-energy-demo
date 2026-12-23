@@ -72,29 +72,37 @@ def _yesterday() -> date:
 
 # EnergyZero: day-ahead electricity prices, one per hour, in UTC
 
+# EnergyZero answers at most one month of hourly prices per request, counted from
+# fromDate in Dutch time (a longer range gets a 400 that says so; since 2026-12).
+# A calendar month does not fit either: in March the month ends at 23:00 UTC. So
+# the backfill asks 28 days at a time.
+PRICES_PER_REQUEST = timedelta(days=28)
+
+
 @dlt.resource(name="day_ahead_prices", write_disposition="merge", primary_key="reading_date")
 def day_ahead_prices(
     cursor=dlt.sources.incremental("reading_date", initial_value=START),
 ):
     """Hourly day-ahead prices. The first run backfills from 2025-01-01; later runs
     start at the last hour already loaded (that day is fetched again, and merged)."""
-    start = cursor.last_value[:10]
-    end = str(_yesterday())
-    if start > end:
-        return  # nothing new yet
-    response = requests.get(
-        "https://api.energyzero.nl/v1/energyprices",
-        params={
-            "fromDate": f"{start}T00:00:00.000Z",
-            "tillDate": f"{end}T23:59:59.999Z",
-            "interval": 4,  # one price per hour
-            "usageType": 1,  # electricity
-            "inclBtw": "false",  # excl. VAT
-        },
-    )
-    response.raise_for_status()
-    for row in response.json()["Prices"]:
-        yield {"reading_date": row["readingDate"], "price_eur_kwh": row["price"]}
+    start = date.fromisoformat(cursor.last_value[:10])
+    end = _yesterday()
+    while start <= end:  # nothing new yet when start is past yesterday
+        stop = min(start + PRICES_PER_REQUEST - timedelta(days=1), end)
+        response = requests.get(
+            "https://api.energyzero.nl/v1/energyprices",
+            params={
+                "fromDate": f"{start}T00:00:00.000Z",
+                "tillDate": f"{stop}T23:59:59.999Z",
+                "interval": 4,  # one price per hour
+                "usageType": 1,  # electricity
+                "inclBtw": "false",  # excl. VAT
+            },
+        )
+        response.raise_for_status()
+        for row in response.json()["Prices"]:
+            yield {"reading_date": row["readingDate"], "price_eur_kwh": row["price"]}
+        start = stop + timedelta(days=1)
 
 
 @dlt.source(name="energyzero")
